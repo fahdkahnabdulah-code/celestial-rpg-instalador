@@ -1,0 +1,11 @@
+{
+  "nombre": "Celestial RPG",
+  "apiKey": "TU_CLAVE_DE_GOOGLE_DRIVE_API",
+  "carpetaDrive": "https://drive.google.com/drive/folders/ID_DE_TU_CARPETA",
+  "launcher": {
+    "nombrePerfil": "Celestial RPG",
+    "versionId": "neoforge-21.1.XXX",
+    "icono": "icono.png",
+    "javaArgs": "-Xmx6G -XX:+UseG1GC"
+  }
+}

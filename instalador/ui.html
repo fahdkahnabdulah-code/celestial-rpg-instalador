@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Instalador</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{--bg:#0f1220;--card:#181c30;--line:#2a3050;--txt:#e8eaf6;--mut:#8f96b8;--acc:#7c8cff;--ok:#4cd39a;--err:#ff6b7a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 "Segoe UI",system-ui,sans-serif;display:flex;justify-content:center;padding:32px 16px}
+  main{width:100%;max-width:680px}
+  h1{font-size:26px;margin:0 0 4px;letter-spacing:.3px}
+  .sub{color:var(--mut);margin-bottom:24px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+  label{display:block;font-weight:600;margin-bottom:8px}
+  .row{display:flex;gap:8px}
+  input[type=text]{flex:1;background:#0f1220;border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:10px 12px;font:inherit}
+  button{background:var(--acc);color:#0b0d1a;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+  button.sec{background:#262c4a;color:var(--txt)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .hint{color:var(--mut);font-size:13px;margin-top:8px}
+  .bar{height:14px;background:#0f1220;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:12px 0 6px}
+  .bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--acc),#a98bff);transition:width .3s}
+  .stats{display:flex;justify-content:space-between;color:var(--mut);font-size:13px}
+  .msg{font-weight:600}
+  .err{color:var(--err)} .ok{color:var(--ok)}
+  pre{margin:12px 0 0;background:#0b0e1b;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:190px;overflow:auto;font:12px/1.45 Consolas,monospace;color:#b9c0e6;white-space:pre-wrap}
+  .active{color:var(--mut);font-size:12px;margin-top:6px;word-break:break-all}
+  .hidden{display:none}
+  .stay{background:#3a2f12;border:1px solid #8a6d1f;color:#ffd978;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-weight:600}
+  .stay.ok{background:#12352a;border-color:#2c7a5a;color:var(--ok)}
+  h1{display:flex;align-items:center;gap:12px} h1 img{width:44px;height:44px}
+</style>
+</head>
+<body>
+<main>
+  <h1><img src="/icon.png" alt="" onerror="this.remove()"><span id="title">Instalador</span></h1>
+  <div class="sub">Descarga el modpack desde Drive y lo deja listo en tu Minecraft.</div>
+
+  <div class="card" id="problem" style="display:none"><b class="err">No se puede instalar todavía</b><div id="problemText" class="hint"></div></div>
+
+  <div class="card" id="pick">
+    <label for="path">1. Elige tu carpeta de Minecraft</label>
+    <div class="row">
+      <input type="text" id="path" spellcheck="false">
+      <button class="sec" id="browse">Examinar…</button>
+    </div>
+    <div class="hint">Normalmente es <code>%APPDATA%\.minecraft</code>. Cierra Minecraft y el launcher antes de empezar.</div>
+    <div class="hint">Las carpetas que el modpack trae (mods, config, kubejs…) se apartan a una copia de seguridad <code>Antes de Celestial RPG (fecha)</code> dentro de la misma carpeta y se instalan desde cero. Tus mundos, capturas, cuentas y el resto no se tocan.</div>
+    <label for="ram" style="margin-top:20px">2. Memoria RAM para el juego: <span id="ramv">6 GB</span></label>
+    <input type="range" id="ram" min="4" max="16" step="1" value="6" style="width:100%">
+    <div class="hint" id="ramhint"></div>
+    <div style="margin-top:16px"><button id="go">Instalar</button></div>
+    <div class="hint" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px"><b>¿Ya lo tienes instalado?</b> Con Minecraft y el launcher cerrados:</div>
+    <div class="row" style="margin-top:8px">
+      <button id="upd" class="sec">Actualizar</button>
+      <button id="unin" class="sec">Desinstalar</button>
+    </div>
+    <div class="hint"><b>Actualizar</b> baja solo lo que ha cambiado en Drive y no toca tus ajustes. <b>Desinstalar</b> borra los mods y archivos del modpack y te devuelve lo que tenías antes (tus mundos no se tocan).</div>
+  </div>
+
+  <div class="card hidden" id="prog">
+    <div class="stay" id="stay">⚠ No cierres esta pestaña ni el programa hasta que termine (te lo diré aquí).</div>
+    <div class="msg" id="msg">…</div>
+    <div class="bar"><div id="fill"></div></div>
+    <div class="stats"><span id="files"></span><span id="bytes"></span></div>
+    <div class="active" id="active"></div>
+    <pre id="log"></pre>
+    <div style="margin-top:14px" id="end" class="hidden">
+      <button id="again" class="sec hidden">Reintentar</button>
+      <button id="quit" class="sec">Cerrar</button>
+    </div>
+  </div>
+</main>
+<script>
+const T="__TOKEN__";
+const $=id=>document.getElementById(id);
+const api=(u,b)=>fetch(u,{method:b?"POST":"GET",headers:{"X-Token":T,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined}).then(async r=>({s:r.status,j:await r.json()}));
+const mb=n=>(n/1048576).toFixed(n>1e9?0:1)+" MB";
+let timer=null;
+window.addEventListener("beforeunload",e=>{if(window._running){e.preventDefault();e.returnValue="La instalación sigue en marcha";return e.returnValue}});
+
+async function init(){
+  const {j}=await api("/api/info");
+  $("title").textContent="Instalador de "+j.name;
+  document.title="Instalador de "+j.name;
+  $("path").value=j.defaultPath;
+  if(j.ram){const r=$("ram");r.min=j.ram.min;r.max=j.ram.max;r.value=j.ram.def;window._tot=j.ram.total;ramShow(j.ram.total)}
+  if(!j.ok){$("problem").style.display="block";$("problemText").textContent=j.problem;$("go").disabled=true}
+  const s=(await api("/api/state")).j;
+  if(s.running){show();poll()}
+}
+function ramShow(total){
+  const v=$("ram").value;$("ramv").textContent=v+" GB";
+  $("ramhint").textContent=(total?"Tu equipo tiene "+total+" GB. ":"")+"Recomendado: 6–8 GB. Más no siempre es mejor; deja memoria libre para Windows.";
+}
+$("ram").oninput=()=>ramShow(window._tot);
+$("browse").onclick=async()=>{
+  $("browse").disabled=true;
+  const {j}=await api("/api/browse",{start:$("path").value});
+  $("browse").disabled=false;
+  if(j.path)$("path").value=j.path; else if(j.error)alert(j.error);
+};
+async function start(force,mode){
+  mode=mode||"install";
+  const {s,j}=await api("/api/start",{path:$("path").value,force:!!force,ram:parseInt($("ram").value),mode});
+  if(s===409&&j.confirm){ if(confirm(j.confirm))return start(true,mode); return }
+  if(s!==200){alert(j.error||"Error");return}
+  show();poll();
+}
+$("go").onclick=()=>start(false,"install");
+$("upd").onclick=()=>start(false,"update");
+$("unin").onclick=()=>{ if(confirm("Se van a BORRAR los mods, config, kubejs, resource packs y shaders del modpack y se recuperará lo que tenías antes (copia «Antes de Celestial RPG»). Tus mundos, capturas y cuentas no se tocan.\n\n¿Desinstalar?"))start(false,"uninstall") };
+function show(){$("pick").classList.add("hidden");$("prog").classList.remove("hidden");$("end").classList.add("hidden")}
+function poll(){clearInterval(timer);timer=setInterval(tick,600);tick()}
+async function tick(){
+  const {j:s}=await api("/api/state");
+  const pct=s.totalBytes>0?Math.min(100,s.doneBytes*100/s.totalBytes):(s.phase==="done"?100:0);
+  $("fill").style.width=pct+"%";
+  const run=!!s.running;window._running=run;
+  document.title=run?("Trabajando "+Math.floor(pct)+"% · NO CIERRES"):(s.phase==="done"?s.message:document.title);
+  $("stay").classList.toggle("ok",!run&&s.phase==="done");
+  $("stay").classList.toggle("hidden",!run&&s.phase!=="done");
+  if(!run&&s.phase==="done")$("stay").textContent=/desinstal/i.test(s.message)?"✔ Ya está. Puedes cerrar esta pestaña.":"✔ Ya está. Ya puedes cerrar esta pestaña y abrir el launcher de Minecraft (perfil «Celestial RPG»).";
+  $("msg").textContent=s.phase==="error"?"Ha fallado la instalación":s.phase==="done"?(s.message||"Completado"):s.message;
+  $("msg").className="msg "+(s.phase==="error"?"err":s.phase==="done"?"ok":"");
+  $("files").textContent=s.totalFiles?(s.doneFiles+" / "+s.totalFiles+" archivos"):"";
+  $("bytes").textContent=s.totalBytes?(mb(s.doneBytes)+" / "+mb(s.totalBytes)):"";
+  $("active").textContent=(s.active||[]).slice(0,3).join("  ·  ");
+  const L=$("log");const atEnd=L.scrollTop+L.clientHeight>=L.scrollHeight-8;
+  L.textContent=(s.log||[]).join("\n")+(s.error?"\n\n"+s.error:"");
+  if(atEnd)L.scrollTop=L.scrollHeight;
+  if(!s.running&&(s.phase==="done"||s.phase==="error")){
+    clearInterval(timer);$("end").classList.remove("hidden");
+    $("again").classList.toggle("hidden",s.phase!=="error");
+    if(s.phase==="done"&&s.backup)$("active").textContent="Copia de seguridad de lo anterior: "+s.backup;
+  }
+}
+$("again").onclick=()=>{$("prog").classList.add("hidden");$("pick").classList.remove("hidden")};
+$("quit").onclick=async()=>{await api("/api/quit",{});document.body.innerHTML="<main><h1>Puedes cerrar esta pestaña.</h1></main>"};
+init();
+</script>
+</body>
+</html>
